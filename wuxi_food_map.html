@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>无锡美食地图 · 小红书推荐</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: #1a1a2e; }
+.header { background: linear-gradient(135deg, #e94560, #c23152); color: #fff; padding: 20px 24px; text-align: center; }
+.header h1 { font-size: 22px; margin-bottom: 4px; }
+.header p { font-size: 13px; opacity: 0.85; }
+.layout { display: flex; height: calc(100vh - 80px); }
+#map { flex: 1; min-width: 0; }
+.sidebar { width: 380px; background: #16213e; color: #e0e0e0; overflow-y: auto; padding: 16px; }
+.sidebar h2 { font-size: 15px; color: #e94560; margin: 12px 0 8px; border-bottom: 1px solid #2a2a4a; padding-bottom: 6px; }
+.sidebar h2:first-child { margin-top: 0; }
+.shop-card { background: #1a1a3e; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: background 0.2s; border-left: 3px solid #e94560; }
+.shop-card:hover { background: #22225a; }
+.shop-card .name { font-size: 14px; font-weight: 600; color: #fff; }
+.shop-card .recommend { font-size: 12px; color: #aaa; margin-top: 2px; }
+.shop-card .addr { font-size: 11px; color: #777; margin-top: 2px; }
+.shop-card .nav-link { font-size: 11px; color: #4fc3f7; margin-top: 4px; display: inline-block; }
+.amap-info-content { font-size: 13px; line-height: 1.6; }
+.amap-info-content b { color: #e94560; }
+.legend { background: rgba(26,26,62,0.92); border-radius: 6px; padding: 8px 12px; font-size: 12px; color: #ccc; position: absolute; bottom: 20px; right: 20px; z-index: 1000; }
+.legend span { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.legend span.sq { border-radius: 3px; }
+.key-hint { background: #fff3cd; color: #856404; padding: 12px 24px; text-align: center; font-size: 13px; }
+.key-hint a { color: #e94560; }
+@media (max-width: 768px) { .layout { flex-direction: column; } .sidebar { width: 100%; max-height: 40vh; } #map { height: 60vh; } }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>无锡美食地图</h1>
+  <p>小红书热门推荐 · 共23家  |  点击卡片或地图标记查看详情</p>
+</div>
+<div id="key-hint" class="key-hint" style="display:none;"></div>
+<div class="layout">
+  <div id="map"></div>
+  <div class="sidebar" id="sidebar"></div>
+</div>
+
+<script>
+const urlParams = new URLSearchParams(window.location.search);
+const AMAP_KEY = urlParams.get('key') || '2b6fe5626c500805b69173776c52e431';
+
+if (AMAP_KEY === 'YOUR_KEY_HERE') {
+  document.getElementById('key-hint').style.display = 'block';
+  document.getElementById('key-hint').innerHTML = '请设置高德地图Key：在URL后加 <code>?key=你的Key</code>，或编辑HTML中 <code>AMAP_KEY</code> 变量。<a href="https://console.amap.com/dev/" target="_blank">免费获取Key →</a>';
+}
+
+const SHOPS = [
+  {name:"熙盛源(健康路店)", lat:31.565, lng:120.301, cat:"小吃", rec:"无锡小笼包、拌馄饨", addr:"健康路84号"},
+  {name:"毛华美食", lat:31.554, lng:120.310, cat:"小吃", rec:"玉兰饼、酸辣汤", addr:"清扬路80-2号"},
+  {name:"穆桂英美食", lat:31.565, lng:120.307, cat:"小吃", rec:"牛肉酸辣汤、桂花糖芋头", addr:"向阳路32号(南禅寺旁)"},
+  {name:"凤仙仙梅花糕", lat:31.575, lng:120.295, cat:"小吃", rec:"鲜肉梅花糕、芋泥口味", addr:"盛岸菜场一楼"},
+  {name:"老法头梅花糕", lat:31.560, lng:120.309, cat:"小吃", rec:"芝麻馅、菜猪油馅", addr:"南长街"},
+  {name:"梅月轩梅花糕", lat:31.560, lng:120.310, cat:"小吃", rec:"糯叽叽+焦脆双重口感", addr:"南长街"},
+  {name:"新万鑫银丝面馆", lat:31.560, lng:120.309, cat:"面馆", rec:"鸡汤银丝面、响油鳝糊", addr:"南长街"},
+  {name:"清三面馆", lat:31.557, lng:120.313, cat:"面馆", rec:"50-60种浇头", addr:"清扬新村"},
+  {name:"虾爆鳝面馆", lat:31.596, lng:120.299, cat:"面馆", rec:"虾仁鳝片爆鱼面", addr:"民丰路"},
+  {name:"三凤桥肉庄", lat:31.577, lng:120.301, cat:"本帮菜", rec:"酱排骨(百年老店)", addr:"中山路240号"},
+  {name:"老牛窝里", lat:31.562, lng:120.310, cat:"本帮菜", rec:"松子牛肉炒年糕、腐乳肉", addr:"南下塘文创园"},
+  {name:"二泉园老菜馆", lat:31.581, lng:120.278, cat:"本帮菜", rec:"大眼镜脆鳝(非遗)", addr:"惠山古镇"},
+  {name:"胖妹饭店", lat:31.560, lng:120.318, cat:"本帮菜", rec:"梅汁排条、雪菜鱿鱼", addr:"叙康路"},
+  {name:"四面泰·火锅(恒隆)", lat:31.577, lng:120.300, cat:"网红", rec:"泰式火锅首店", addr:"恒隆广场"},
+  {name:"逆鳞(南长街)", lat:31.560, lng:120.308, cat:"网红", rec:"安康鱼锅、蒲烧活鳗", addr:"南长街"},
+  {name:"何汕·潮汕大排档", lat:31.548, lng:120.285, cat:"网红", rec:"生腌三文鱼、干贝排骨粥", addr:"湖滨商业街"},
+  {name:"番茄炸鸡", lat:31.596, lng:120.298, cat:"网红", rec:"做有情感的炸鸡", addr:"民丰路"},
+  {name:"翟姐妹花炸串", lat:31.596, lng:120.297, cat:"网红", rec:"咸甜酱料炸串", addr:"民丰路"},
+  {name:"南长街(美食街区)", lat:31.562, lng:120.310, cat:"街区", rec:"熙盛源、新万鑫、逆鳞均在此", addr:"南长街"},
+  {name:"民丰路(网红街区)", lat:31.596, lng:120.299, cat:"街区", rec:"2025新晋网红美食街", addr:"民丰路"},
+  {name:"稻香路(烟火街区)", lat:31.545, lng:120.290, cat:"街区", rec:"花咖、生烫米线", addr:"稻香路"},
+  {name:"湖滨商业街(夜宵)", lat:31.548, lng:120.283, cat:"街区", rec:"潮汕大排档、烧烤", addr:"湖滨商业街"},
+  {name:"惠山古镇", lat:31.581, lng:120.278, cat:"街区", rec:"二泉园老菜馆所在地", addr:"惠山古镇"},
+];
+
+const CAT_COLORS = {
+  "小吃": "#e94560",
+  "面馆": "#f5a623",
+  "本帮菜": "#4a90d9",
+  "网红": "#7b2fbe",
+  "街区": "#2ecc71",
+};
+
+function createMarkerContent(cat) {
+  const color = CAT_COLORS[cat] || "#e94560";
+  const size = cat === "街区" ? 18 : 14;
+  const radius = cat === "街区" ? "3px" : "50%";
+  return '<div style="background:' + color + ';width:' + size + 'px;height:' + size + 'px;border-radius:' + radius + ';border:2px solid #fff;box-shadow:0 0 4px rgba(0,0,0,0.5)"></div>';
+}
+
+function loadMap() {
+  const map = new AMap.Map('map', {
+    center: [120.300, 31.568],
+    zoom: 13,
+  });
+
+  const sidebar = document.getElementById('sidebar');
+  const grouped = {};
+  SHOPS.forEach(function(s) {
+    if (!grouped[s.cat]) grouped[s.cat] = [];
+    grouped[s.cat].push(s);
+  });
+
+  var allMarkers = [];
+
+  Object.keys(grouped).forEach(function(cat) {
+    var h2 = document.createElement('h2');
+    h2.textContent = cat;
+    sidebar.appendChild(h2);
+
+    grouped[cat].forEach(function(s) {
+      var content = createMarkerContent(s.cat);
+      var marker = new AMap.Marker({
+        position: [s.lng, s.lat],
+        content: content,
+        offset: new AMap.Pixel(s.cat === "街区" ? -9 : -7, s.cat === "街区" ? -9 : -7),
+        title: s.name,
+      });
+
+      var bdmap = 'https://map.baidu.com/search/' + encodeURIComponent(s.addr + s.name);
+      var infoContent = '<div class="amap-info-content"><b>' + s.name + '</b><br>标签：' + s.cat + '<br>推荐：' + s.rec + '<br>地址：' + s.addr + '<br><a href="' + bdmap + '" target="_blank" style="color:#4fc3f7">百度地图导航 →</a></div>';
+
+      marker.on('click', function() {
+        var info = new AMap.InfoWindow({
+          content: infoContent,
+          offset: new AMap.Pixel(0, -20),
+        });
+        info.open(map, marker.getPosition());
+      });
+
+      marker.setMap(map);
+      allMarkers.push({marker: marker, shop: s, infoContent: infoContent});
+
+      var card = document.createElement('div');
+      card.className = 'shop-card';
+      card.innerHTML = '<div class="name">' + s.name + '</div><div class="recommend">' + s.rec + '</div><div class="addr">' + s.addr + '</div><a class="nav-link" href="' + bdmap + '" target="_blank">百度地图导航</a>';
+      card.onclick = (function(shop, m, ic) {
+        return function() {
+          map.setZoomAndCenter(16, [shop.lng, shop.lat]);
+          var info = new AMap.InfoWindow({content: ic, offset: new AMap.Pixel(0, -20)});
+          info.open(map, [shop.lng, shop.lat]);
+        };
+      })(s, marker, infoContent);
+      sidebar.appendChild(card);
+    });
+  });
+
+  // legend
+  var legendDiv = document.createElement('div');
+  legendDiv.className = 'legend';
+  var legendHTML = '<b>图例</b><br>';
+  Object.keys(CAT_COLORS).forEach(function(cat) {
+    var cls = cat === "街区" ? 'sq' : '';
+    legendHTML += '<span class="' + cls + '" style="background:' + CAT_COLORS[cat] + '"></span>' + cat + ' ';
+  });
+  legendDiv.innerHTML = legendHTML;
+  document.getElementById('map').appendChild(legendDiv);
+}
+
+// load AMap
+var script = document.createElement('script');
+script.src = 'https://webapi.amap.com/maps?v=2.0&key=' + AMAP_KEY + '&plugin=AMap.InfoWindow';
+script.onload = loadMap;
+script.onerror = function() {
+  document.getElementById('key-hint').style.display = 'block';
+  document.getElementById('key-hint').innerHTML = '高德地图加载失败，请检查Key是否正确。<a href="https://console.amap.com/dev/" target="_blank">获取Key →</a>';
+};
+document.head.appendChild(script);
+</script>
+</body>
+</html>
